@@ -127,26 +127,23 @@ export default function BillingPage() {
       <div className="relative mb-6">
         <input
           placeholder="Search product by name or SKU…"
-          className="w-full rounded border border-[var(--color-border)] px-3 py-2 text-sm"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          className="w-full rounded border border-[var(--color-border)] px-3 py-2 text-sm bg-[var(--color-paper-raised)]"
         />
-        {filtered.length > 0 && (
-          <ul className="absolute z-10 mt-1 w-full rounded border border-[var(--color-border)] bg-[var(--color-paper-raised)] shadow-sm">
+        {query && filtered.length > 0 && (
+          <ul className="absolute top-full left-0 right-0 mt-1 rounded border border-[var(--color-border)] bg-[var(--color-paper-raised)] max-h-60 overflow-auto z-10">
             {filtered.map((p) => (
               <li key={p.id}>
                 <button
+                  type="button"
                   onClick={() => addToCart(p)}
-                  disabled={p.stock <= 0}
-                  className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-[var(--color-paper)] disabled:opacity-40"
+                  className="w-full px-3 py-2 text-left hover:bg-[var(--color-surface)] flex justify-between items-center"
                 >
-                  <span>
-                    {p.name} <span className="text-[var(--color-ink-muted)]">· {p.sku}</span>
-                  </span>
-                  <span className="tnum">
-                    {formatMoney(p.price)}{" "}
-                    {p.stock <= 0 && <span className="text-[var(--color-danger)]">(out of stock)</span>}
-                  </span>
+                  <div>
+                    <p className="font-medium">{p.name}</p>
+                    <p className="text-xs text-[var(--color-ink-muted)]">{p.sku} • {formatMoney(p.price)} • Stock: {p.stock}</p>
+                  </div>
                 </button>
               </li>
             ))}
@@ -155,31 +152,71 @@ export default function BillingPage() {
       </div>
 
       {cart.length === 0 ? (
-        <p className="text-sm text-[var(--color-ink-muted)]">
-          Search for a product above to start the bill.
-        </p>
+        <p className="text-center text-[var(--color-ink-muted)] py-8">Add products to start a bill</p>
       ) : (
-        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-paper-raised)]">
-          <div className="p-4 border-b border-[var(--color-border)]">
-            <h2 className="font-medium">Cart</h2>
-          </div>
-          <ul className="divide-y divide-[var(--color-border)]">
-            {cart.map((line) => (
-              <li key={line.product.id} className="p-4 flex items-center justify-between gap-4">
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium truncate">{line.product.name}</p>
-                  <p className="text-sm text-[var(--color-ink-muted)] tnum">
-                    {formatMoney(line.product.price)} × {line.quantity}
-                  </p>
+        <>
+          <div className="mb-4">
+            <h2 className="font-medium mb-2">Cart</h2>
+            <div className="space-y-2">
+              {cart.map((line) => (
+                <div key={line.product.id} className="flex items-center gap-3 p-3 rounded border border-[var(--color-border)] bg-[var(--color-paper-raised)]">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium truncate">{line.product.name}</p>
+                    <p className="text-sm text-[var(--color-ink-muted)]">{formatMoney(line.product.price)} each</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => updateQuantity(line.product.id, line.quantity - 1)}
+                      className="w-8 h-8 rounded border border-[var(--color-border)] flex items-center justify-center hover:bg-[var(--color-surface)]"
+                    >
+                      −
+                    </button>
+                    <span className="tnum w-10 text-center">{line.quantity}</span>
+                    <button
+                      onClick={() => updateQuantity(line.product.id, line.quantity + 1)}
+                      className="w-8 h-8 rounded border border-[var(--color-border)] flex items-center justify-center hover:bg-[var(--color-surface)]"
+                    >
+                      +
+                    </button>
+                    <span className="tnum w-24 text-right">{formatMoney(Number(line.product.price) * line.quantity)}</span>
+                    <button
+                      onClick={() => updateQuantity(line.product.id, 0)}
+                      className="text-[var(--color-ink-muted)] hover:text-red-500"
+                      aria-label="Remove"
+                    >
+                      ✕
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => updateQuantity(line.product.id, line.quantity - 1)}
-                    className="rounded border border-[var(--color-border)] px-2 py-1 text-sm hover:bg-[var(--color-paper)]"
-                    aria-label="Decrease quantity"
-                  >
-                    −
-                  </button>
-                  <span className="tnum w-8 text-center">{line.quantity}</span>
-                  <button
-                    onClick={() => updateQuantity(line.product.id, line.quantity + 1
+              ))}
+            </div>
+          </div>
+
+          <div className="mb-6 p-4 rounded border border-[var(--color-border)] bg-[var(--color-paper-raised)]">
+            <div className="flex justify-between text-lg font-medium">
+              <span>Total</span>
+              <span className="tnum">{formatMoney(total)}</span>
+            </div>
+            {selectedCustomer && (
+              <p className="mt-2 text-sm text-[var(--color-ink-muted)]">
+                This will be added to {selectedCustomer.name}'s balance.
+              </p>
+            )}
+          </div>
+
+          <button
+            onClick={handleCheckout}
+            disabled={submitting}
+            className="w-full py-3 rounded bg-[var(--color-ink)] text-[var(--color-paper)] font-medium hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {submitting ? "Creating bill…" : "Checkout"}
+          </button>
+
+          {error && (
+            <p className="mt-4 text-sm text-red-500" role="alert">{error}</p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
