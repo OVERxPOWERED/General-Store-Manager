@@ -1,149 +1,222 @@
-import { prisma } from '@/lib/prisma';
-import { formatMoney } from '@/lib/format';
-import Link from 'next/link';
+"use client";
 
-export default async function CustomersPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string }>;
-}) {
-  const { q } = await searchParams;
-  const query = q?.trim() || '';
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { formatMoney } from "@/lib/format";
 
-  const customers = await prisma.customer.findMany({
-    where: query
-      ? {
-          OR: [
-            { name: { contains: query, mode: 'insensitive' } },
-            { phone: { contains: query, mode: 'insensitive' } },
-          ],
-        }
-      : {},
-    orderBy: { name: 'asc' },
-    include: {
-      _count: {
-        select: { bills: true },
-      },
-    },
-  });
+type Product = {
+  id: string;
+  name: string;
+  sku: string;
+  price: string;
+  stock: number;
+};
 
-  // Calculate running balances for each customer
-  const customersWithBalance = await Promise.all(
-    customers.map(async (customer) => {
-      const bills = await prisma.bill.findMany({
-        where: { customerId: customer.id },
-        select: { total: true, paid: true },
-      });
-      const balance = bills.reduce((sum, bill) => sum + (bill.total - bill.paid), 0);
-      return { ...customer, balance };
-    })
-  );
+type CartLine = { product: Product; quantity: number };
+
+type Customer = {
+  id: string;
+  name: string;
+  balance: number;
+};
+
+export default function BillingPage() {
+  const router = useRouter();
+  const [products, setProducts] = useState<Product[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [query, setQuery] = useState("");
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/products")
+      .then((res) => res.json())
+      .then(setProducts);
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/customers")
+      .then((res) => res.json())
+      .then(setCustomers)
+      .catch(() => setCustomers([]));
+  }, []);
+
+  const filtered = useMemo(() => {
+    if (!query.trim()) return [];
+    const q = query.toLowerCase();
+    return products
+      .filter((p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [query, products]);
+
+  const selectedCustomer = customers.find((c) => c.id === selectedCustomerId);
+
+  function addToCart(product: Product) {
+    setCart((prev) => {
+      const existing = prev.find((l) => l.product.id === product.id);
+      if (existing) {
+        return prev.map((l) =>
+          l.product.id === product.id ? { ...l, quantity: l.quantity + 1 } : l
+        );
+      }
+      return [...prev, { product, quantity: 1 }];
+    });
+    setQuery("");
+  }
+
+  function updateQuantity(productId: string, quantity: number) {
+    if (quantity <= 0) {
+      setCart((prev) => prev.filter((l) => l.product.id !== productId));
+      return;
+    }
+    setCart((prev) =>
+      prev.map((l) => (l.product.id === productId ? { ...l, quantity } : l))
+    );
+  }
+
+  const total = cart.reduce((sum, l) => sum + Number(l.product.price) * l.quantity, 0);
+
+  async function handleCheckout() {
+    setError(null);
+    setSubmitting(true);
+    const res = await fetch("/api/bills", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        items: cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
+        customerId: selectedCustomerId || null,
+      }),
+    });
+    setSubmitting(false);
+    if (!res.ok) {
+      const body = await res.json();
+      setError(body.error ?? "Could not create bill");
+      return;
+    }
+    const bill = await res.json();
+    router.push(`/bills/${bill.id}`);
+  }
 
   return (
-    <div className="container mx-auto px-4 py-8">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-        <h1 className="text-3xl font-bold text-gray-900">Customers</h1>
-        <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
-          <form className="flex gap-2 w-full sm:w-80">
-            <input
-              type="search"
-              name="q"
-              value={query}
-              placeholder="Search by name or phone..."
-              className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            />
-            <button
-              type="submit"
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            >
-              Search
-            </button>
-          </form>
-          <Link
-            href="/customers/new"
-            className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-center whitespace-nowrap"
-          >
-            Add Customer
-          </Link>
-        </div>
+    <div className="max-w-2xl">
+      <h1 className="font-heading text-2xl mb-6">New bill</h1>
+
+      <div className="mb-6">
+        <label className="block text-sm font-medium mb-1">Customer</label>
+        <select
+          value={selectedCustomerId}
+          onChange={(e) => setSelectedCustomerId(e.target.value)}
+          className="w-full rounded border border-[var(--color-border)] px-3 py-2 text-sm bg-[var(--color-paper-raised)]"
+        >
+          <option value="">Walk-in (no customer)</option>
+          {customers.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name} (Balance: {formatMoney(c.balance)})
+            </option>
+          ))}
+        </select>
+        {selectedCustomer && (
+          <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
+            Current balance: <span className="tnum font-medium">{formatMoney(selectedCustomer.balance)}</span>
+          </p>
+        )}
       </div>
 
-      {query && (
-        <p className="mb-4 text-gray-600">
-          Showing results for &quot;{query}&quot;
-          {' '}
-          <Link
-            href="/customers"
-            className="text-blue-600 hover:underline"
-          >
-            Clear search
-          </Link>
-        </p>
-      )}
+      <div className="relative mb-6">
+        <input
+          placeholder="Search product by name or SKU…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="w-full rounded border border-[var(--color-border)] px-3 py-2 text-sm bg-[var(--color-paper-raised)]"
+        />
+        {query && filtered.length > 0 && (
+          <ul className="absolute top-full left-0 right-0 mt-1 rounded border border-[var(--color-border)] bg-[var(--color-paper-raised)] max-h-60 overflow-auto z-10">
+            {filtered.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  onClick={() => addToCart(p)}
+                  className="w-full px-3 py-2 text-left hover:bg-[var(--color-surface)] flex justify-between items-center"
+                >
+                  <div>
+                    <p className="font-medium">{p.name}</p>
+                    <p className="text-xs text-[var(--color-ink-muted)]">{p.sku} • {formatMoney(p.price)} • Stock: {p.stock}</p>
+                  </div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
-      <div className="overflow-x-auto bg-white rounded-lg shadow-sm border border-gray-200">
-        <table className="w-full">
-          <thead className="bg-gray-50 border-b border-gray-200">
-            <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Name
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Phone
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Bills
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Balance
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Actions
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-200">
-            {customersWithBalance.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-6 py-12 text-center text-gray-500">
-                  {query ? 'No customers found matching your search.' : 'No customers yet. Get started by adding one.'}
-                </td>
-              </tr>
-            ) : (
-              customersWithBalance.map((customer) => (
-                <tr key={customer.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm font-medium text-gray-900">{customer.name}</div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm text-gray-500">{customer.phone || '—'}</div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm text-gray-500">{customer._count.bills}</div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div
-                      className={`text-sm font-medium ${
-                        customer.balance > 0 ? 'text-red-600' : customer.balance < 0 ? 'text-green-600' : 'text-gray-900'
-                      }`}
+      {cart.length === 0 ? (
+        <p className="text-center text-[var(--color-ink-muted)] py-8">Add products to start a bill</p>
+      ) : (
+        <>
+          <div className="mb-4">
+            <h2 className="font-medium mb-2">Cart</h2>
+            <div className="space-y-2">
+              {cart.map((line) => (
+                <div key={line.product.id} className="flex items-center gap-3 p-3 rounded border border-[var(--color-border)] bg-[var(--color-paper-raised)]">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium truncate">{line.product.name}</p>
+                    <p className="text-sm text-[var(--color-ink-muted)]">{formatMoney(line.product.price)} each</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => updateQuantity(line.product.id, line.quantity - 1)}
+                      className="w-8 h-8 rounded border border-[var(--color-border)] flex items-center justify-center hover:bg-[var(--color-surface)]"
                     >
-                      {formatMoney(customer.balance)}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <Link
-                      href={`/customers/${customer.id}`}
-                      className="text-blue-600 hover:text-blue-900 text-sm font-medium"
+                      −
+                    </button>
+                    <span className="tnum w-10 text-center">{line.quantity}</span>
+                    <button
+                      onClick={() => updateQuantity(line.product.id, line.quantity + 1)}
+                      className="w-8 h-8 rounded border border-[var(--color-border)] flex items-center justify-center hover:bg-[var(--color-surface)]"
                     >
-                      View
-                    </Link>
-                  </td>
-                </tr>
-              ))
+                      +
+                    </button>
+                    <span className="tnum w-24 text-right">{formatMoney(Number(line.product.price) * line.quantity)}</span>
+                    <button
+                      onClick={() => updateQuantity(line.product.id, 0)}
+                      className="text-[var(--color-ink-muted)] hover:text-red-500"
+                      aria-label="Remove"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mb-6 p-4 rounded border border-[var(--color-border)] bg-[var(--color-paper-raised)]">
+            <div className="flex justify-between text-lg font-medium">
+              <span>Total</span>
+              <span className="tnum">{formatMoney(total)}</span>
+            </div>
+            {selectedCustomer && (
+              <p className="mt-2 text-sm text-[var(--color-ink-muted)]">
+                This will be added to {selectedCustomer.name}'s balance.
+              </p>
             )}
-          </tbody>
-        </table>
-      </div>
+          </div>
+
+          <button
+            onClick={handleCheckout}
+            disabled={submitting}
+            className="w-full py-3 rounded bg-[var(--color-ink)] text-[var(--color-paper)] font-medium hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {submitting ? "Creating bill…" : "Checkout"}
+          </button>
+
+          {error && (
+            <p className="mt-4 text-sm text-red-500" role="alert">{error}</p>
+          )}
+        </>
+      )}
     </div>
   );
 }
