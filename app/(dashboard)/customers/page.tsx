@@ -1,5 +1,4 @@
 import { prisma } from '@/lib/prisma';
-import { formatMoney } from '@/lib/utils';
 import { CustomersTable } from './_components/CustomersTable';
 import { AddCustomerModal } from './_components/AddCustomerModal';
 
