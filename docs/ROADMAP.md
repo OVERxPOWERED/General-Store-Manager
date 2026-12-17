@@ -35,7 +35,7 @@ No new schema needed — this is read-only queries over existing tables.
 
 - [ ] Daily/weekly/monthly revenue (`SUM(Bill.totalAmount)` grouped by date)
 - [ ] Best-selling products (`GROUP BY BillItem.productId`, sum quantity)
-- [ ] Low-stock report (already have the indicator on `/products`; this
+- [x] Low-stock report (already have the indicator on `/products`; this
       would be a dedicated, printable/exportable view)
 - [ ] Consider whether these need to be pages or would be better as a
       `/reports` dashboard with a date-range picker
