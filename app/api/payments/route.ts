@@ -1,28 +1,31 @@
 import { prisma } from '@/lib/prisma';
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 
-export async function POST(request: Request) {
+const paymentSchema = z.object({
+  customerId: z.string().cuid({ message: 'Invalid customer ID format' }),
+  amount: z.number().positive({ message: 'Amount must be greater than zero' }),
+  note: z.string().optional().nullable(),
+});
+
+export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { customerId, amount, note } = body;
+    const validation = paymentSchema.safeParse(body);
 
-    if (!customerId || typeof amount !== 'number') {
+    if (!validation.success) {
       return NextResponse.json(
-        { error: 'Invalid input: customerId (string) and amount (number) are required' },
+        { error: 'Invalid input', details: validation.error.flatten().fieldErrors },
         { status: 400 }
       );
     }
 
-    if (amount <= 0) {
-      return NextResponse.json(
-        { error: 'Amount must be greater than zero' },
-        { status: 400 }
-      );
-    }
+    const { customerId, amount, note } = validation.data;
 
     const result = await prisma.$transaction(async (tx) => {
       const customer = await tx.customer.findUnique({
         where: { id: customerId },
+        select: { id: true, balance: true },
       });
 
       if (!customer) {
@@ -46,18 +49,26 @@ export async function POST(request: Request) {
         },
       });
 
-      return payment;
+      return { payment, updatedBalance: customer.balance - amount };
     });
 
-    const paymentWithCustomer = await prisma.payment.findUnique({
-      where: { id: result.id },
-      include: { customer: true },
-    });
-
-    return NextResponse.json(paymentWithCustomer, { status: 201 });
+    return NextResponse.json(
+      {
+        ...result.payment,
+        customer: { id: customerId, balance: result.updatedBalance },
+      },
+      { status: 201 }
+    );
   } catch (error) {
     if (error instanceof Error && error.message === 'CUSTOMER_NOT_FOUND') {
       return NextResponse.json({ error: 'Customer not found' }, { status: 404 });
+    }
+
+    if (error instanceof z.ZodError) {
+      return NextResponse.json(
+        { error: 'Validation failed', details: error.flatten().fieldErrors },
+        { status: 400 }
+      );
     }
 
     console.error('Payment creation error:', error);
