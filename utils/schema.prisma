@@ -159,14 +159,13 @@ enum PaymentMethod {
   UPI
   BANK_TRANSFER
   CREDIT
-  OTHER
 }
 
 enum StockMoveType {
   PURCHASE
   SALE
-  RETURN
   ADJUSTMENT
+  RETURN
   WASTAGE
   TRANSFER_IN
   TRANSFER_OUT
