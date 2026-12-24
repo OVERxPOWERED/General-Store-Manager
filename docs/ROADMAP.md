@@ -52,7 +52,7 @@ Skip this entirely if it stays single-user. If it grows to multiple staff:
 ## 5. Quality-of-life, any time
 
 - [ ] Pagination on `/products` and `/bills` once lists get long
-- [ ] `prisma/seed.ts` with sample products, for faster local development
+- [x] `prisma/seed.ts` with sample products, for faster local development
       and demos
 - [ ] Basic tests — there are none yet. Start with the bill-creation
       transaction logic in `app/api/bills/route.ts`, since it's the one
