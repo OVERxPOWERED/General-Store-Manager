@@ -44,7 +44,7 @@ No new schema needed — this is read-only queries over existing tables.
 
 Skip this entirely if it stays single-user. If it grows to multiple staff:
 
-- [ ] Pick something proportionate — NextAuth/Auth.js with a single
+- [x] Pick something proportionate — NextAuth/Auth.js with a single
       credentials provider is enough; don't reach for a full IAM setup
 - [ ] A `User` model with a role (`owner` / `staff`) if you need to restrict
       who can delete products or view reports
