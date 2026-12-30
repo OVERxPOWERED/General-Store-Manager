@@ -13,6 +13,7 @@ model Bill {
   customerId  String?
   customer    Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
   items       BillItem[]
+  payments    Payment[]
   subtotal    Decimal  @db.Decimal(10, 2)
   tax         Decimal  @db.Decimal(10, 2)
   discount    Decimal  @default(0) @db.Decimal(10, 2)
@@ -111,6 +112,8 @@ model Payment {
   id          String   @id @default(cuid())
   customerId  String
   customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  billId      String?
+  bill        Bill?    @relation(fields: [billId], references: [id], onDelete: SetNull)
   amount      Decimal  @db.Decimal(10, 2)
   note        String?
   method      PaymentMethod @default(CASH)
@@ -118,6 +121,7 @@ model Payment {
   createdAt   DateTime @default(now())
 
   @@index([customerId])
+  @@index([billId])
   @@index([createdAt])
 }
 
@@ -159,6 +163,7 @@ enum PaymentMethod {
   UPI
   BANK_TRANSFER
   CREDIT
+  OTHER
 }
 
 enum StockMoveType {
@@ -166,7 +171,7 @@ enum StockMoveType {
   SALE
   ADJUSTMENT
   RETURN
-  WASTAGE
+  WASTE
   TRANSFER_IN
   TRANSFER_OUT
 }
