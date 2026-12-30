@@ -6,6 +6,7 @@ const paymentSchema = z.object({
   customerId: z.string().cuid({ message: 'Invalid customer ID format' }),
   amount: z.number().positive({ message: 'Amount must be greater than zero' }),
   note: z.string().optional().nullable(),
+  billId: z.string().cuid({ message: 'Invalid bill ID format' }).optional().nullable(),
 });
 
 export async function POST(request: NextRequest) {
@@ -20,7 +21,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { customerId, amount, note } = validation.data;
+    const { customerId, amount, note, billId } = validation.data;
 
     const result = await prisma.$transaction(async (tx) => {
       const customer = await tx.customer.findUnique({
@@ -37,6 +38,7 @@ export async function POST(request: NextRequest) {
           customerId,
           amount,
           note: note ?? null,
+          billId: billId ?? null,
         },
       });
 
